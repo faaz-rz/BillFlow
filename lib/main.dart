@@ -13,34 +13,38 @@ void main() async {
   // Initialize Hive once
   await Hive.initFlutter();
 
-  // Register adapters once
-  Hive.registerAdapter(CustomerAdapter());
-  Hive.registerAdapter(BillAdapter());
-  Hive.registerAdapter(ExpenseAdapter());
+  if (!Hive.isAdapterRegistered(CustomerAdapter().typeId)) {
+    Hive.registerAdapter(CustomerAdapter());
+  }
+  if (!Hive.isAdapterRegistered(BillAdapter().typeId)) {
+    Hive.registerAdapter(BillAdapter());
+  }
+  if (!Hive.isAdapterRegistered(ExpenseAdapter().typeId)) {
+    Hive.registerAdapter(ExpenseAdapter());
+  }
 
   // Open boxes once
   await Hive.openBox<Customer>('customers');
   await Hive.openBox<Bill>('bills');
   await Hive.openBox<Expense>('expenses');
 
-  // 🚀 Migration - Fix missing incomeType
+  // Normalize records created before income type was introduced.
   final billsBox = Hive.box<Bill>('bills');
 
   for (var key in billsBox.keys) {
     final bill = billsBox.get(key);
-    if (bill != null) {
-      final raw = bill.incomeType;
-      if (!(raw is String) || raw.trim().isEmpty) {
-        bill.incomeType = "Varisankhya";
-        await billsBox.put(key, bill);
-      }
+    if (bill != null && !IncomeType.values.contains(bill.incomeType)) {
+      bill.incomeType = IncomeType.varisankhya;
+      await billsBox.put(key, bill);
     }
   }
 
-  runApp(MyApp());
+  runApp(const MyApp());
 }
 
 class MyApp extends StatelessWidget {
+  const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return Provider<DbService>(
@@ -51,7 +55,7 @@ class MyApp extends StatelessWidget {
         theme: ThemeData(
           primarySwatch: Colors.green,
         ),
-        home: DashboardScreen(),
+        home: const DashboardScreen(),
       ),
     );
   }

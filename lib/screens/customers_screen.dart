@@ -19,6 +19,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
   String query = "";
 
   @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final db = Provider.of<DbService>(context, listen: false);
 
@@ -71,7 +77,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       hintText: "Search customers...",
                       prefixIcon: const Icon(Icons.search, color: Colors.teal),
                       filled: true,
-                      fillColor: Colors.white.withOpacity(0.20),
+                      fillColor: Colors.white.withValues(alpha: 0.20),
                       contentPadding: const EdgeInsets.symmetric(vertical: 14),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
@@ -177,7 +183,6 @@ class _CustomerGlassTile extends StatelessWidget {
   final Customer customer;
 
   const _CustomerGlassTile({
-    super.key,
     required this.customerKey,
     required this.customer,
   });
@@ -191,13 +196,13 @@ class _CustomerGlassTile extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 18),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.18),
+            color: Colors.white.withValues(alpha: 0.18),
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Colors.white.withOpacity(0.15)),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
             gradient: LinearGradient(
               colors: [
-                Colors.white.withOpacity(0.12),
-                Colors.white.withOpacity(0.04),
+                Colors.white.withValues(alpha: 0.12),
+                Colors.white.withValues(alpha: 0.04),
               ],
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
@@ -209,7 +214,7 @@ class _CustomerGlassTile extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.teal.withOpacity(0.18),
+                  color: Colors.teal.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(14),
                 ),
                 child: const Icon(Icons.person, color: Colors.teal, size: 26),

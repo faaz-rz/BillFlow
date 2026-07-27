@@ -4,6 +4,8 @@ import '../models/customer.dart';
 import '../services/db_service.dart';
 
 class CreateCustomerScreen extends StatefulWidget {
+  const CreateCustomerScreen({super.key});
+
   @override
   State<CreateCustomerScreen> createState() => _CreateCustomerScreenState();
 }
@@ -32,19 +34,62 @@ class _CreateCustomerScreenState extends State<CreateCustomerScreen> {
         child: Form(
           key: _form,
           child: Column(children: [
-            TextFormField(controller: _name, decoration: InputDecoration(labelText: 'Name'), validator: (v)=> v==null||v.trim().isEmpty ? 'Enter name' : null),
-            TextFormField(controller: _phone, decoration: InputDecoration(labelText: 'Phone'), validator: (v)=> v==null||v.trim().isEmpty ? 'Enter phone' : null, keyboardType: TextInputType.phone),
-            TextFormField(controller: _address, decoration: InputDecoration(labelText: 'Address (optional)')),
-            SizedBox(height: 12),
+            TextFormField(
+              controller: _name,
+              textCapitalization: TextCapitalization.words,
+              decoration: const InputDecoration(labelText: 'Name'),
+              validator: (value) =>
+                  value == null || value.trim().isEmpty ? 'Enter name' : null,
+            ),
+            TextFormField(
+              controller: _phone,
+              decoration: const InputDecoration(labelText: 'Phone'),
+              validator: (value) {
+                final phone = value?.trim() ?? '';
+                if (phone.isEmpty) return 'Enter phone';
+                if (phone.replaceAll(RegExp(r'\D'), '').length < 7) {
+                  return 'Enter a valid phone number';
+                }
+                return null;
+              },
+              keyboardType: TextInputType.phone,
+            ),
+            TextFormField(
+              controller: _address,
+              textCapitalization: TextCapitalization.sentences,
+              decoration:
+                  const InputDecoration(labelText: 'Address (optional)'),
+            ),
+            const SizedBox(height: 12),
             ElevatedButton(
               onPressed: () async {
                 if (!_form.currentState!.validate()) return;
-                final c = Customer(name: _name.text.trim(), phone: _phone.text.trim(), address: _address.text.trim());
+
+                final phone = _phone.text.trim();
+                if (db.customerPhoneExists(phone)) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content:
+                          Text('A customer with this phone already exists'),
+                    ),
+                  );
+                  return;
+                }
+
+                final c = Customer(
+                  name: _name.text.trim(),
+                  phone: phone,
+                  address: _address.text.trim(),
+                );
                 final key = await db.addCustomer(c);
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Customer added (#$key)')));
+                if (!context.mounted) return;
+                final messenger = ScaffoldMessenger.of(context);
                 Navigator.pop(context);
+                messenger.showSnackBar(
+                  SnackBar(content: Text('Customer added (#$key)')),
+                );
               },
-              child: Text('Save'),
+              child: const Text('Save'),
             )
           ]),
         ),

@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
@@ -30,35 +29,11 @@ class _BillsByPeriodScreenState extends State<BillsByPeriodScreen> {
   Widget build(BuildContext context) {
     db = Provider.of<DbService>(context, listen: false);
 
-    List<MapEntry<dynamic, Bill>> entries = db.allBillsList();
-
-    // Filter customer
-    if (widget.customerKey != null) {
-      entries = entries
-          .where((e) => e.value.customerId == widget.customerKey.toString())
-          .toList();
-    }
-
-    // Filter year
-    if (widget.year != null) {
-      entries =
-          entries.where((e) => e.value.month.startsWith(widget.year!)).toList();
-    }
-
-    // Filter month
-    if (widget.month != null) {
-      entries = entries.where((e) => e.value.month == widget.month).toList();
-    }
-
-    // Sort
-    entries.sort((a, b) => b.value.createdAt.compareTo(a.value.createdAt));
-
-    final analytics = db.computeAnalytics(entries);
-
     String title = "Bills";
     if (widget.customerKey != null) title = "Customer Bills";
-    if (widget.year != null && widget.month == null)
+    if (widget.year != null && widget.month == null) {
       title = "Bills — ${widget.year}";
+    }
     if (widget.month != null) title = db.displayMonth(widget.month!);
 
     return Scaffold(
@@ -68,35 +43,47 @@ class _BillsByPeriodScreenState extends State<BillsByPeriodScreen> {
         backgroundColor: Colors.transparent,
         title: Text(title, style: const TextStyle(color: Colors.black87)),
       ),
-      body: SafeArea(
-        child: Stack(
-          children: [
-            _background(),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      body: ValueListenableBuilder(
+        valueListenable: db.billsListenable(),
+        builder: (context, _, __) {
+          final entries = db.filterBills(
+            year: widget.year,
+            month: widget.month,
+            customerKey: widget.customerKey,
+          );
+          final analytics = db.computeAnalytics(entries);
+
+          return SafeArea(
+            child: Stack(
               children: [
-                const SizedBox(height: 16),
-                _analyticsRow(analytics),
-                const SizedBox(height: 16),
-
-                // 🔥 Always show PDF buttons on month screen
-                if (widget.month != null) _pdfButtons(entries),
-
-                const SizedBox(height: 12),
-
-                Expanded(
-                  child: entries.isEmpty
-                      ? Center(
-                          child: Text("No bills found",
-                              style: TextStyle(
-                                  color: Colors.grey[700], fontSize: 16)),
-                        )
-                      : _billList(entries),
+                _background(),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 16),
+                    _analyticsRow(analytics),
+                    const SizedBox(height: 16),
+                    if (widget.month != null) _pdfButtons(entries),
+                    const SizedBox(height: 12),
+                    Expanded(
+                      child: entries.isEmpty
+                          ? Center(
+                              child: Text(
+                                "No bills found",
+                                style: TextStyle(
+                                  color: Colors.grey[700],
+                                  fontSize: 16,
+                                ),
+                              ),
+                            )
+                          : _billList(entries),
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
@@ -106,11 +93,13 @@ class _BillsByPeriodScreenState extends State<BillsByPeriodScreen> {
     final db = Provider.of<DbService>(context, listen: false);
 
     // Filtered bills
-    final varisankhyaBills =
-        entries.where((e) => e.value.incomeType == "Varisankhya").toList();
+    final varisankhyaBills = entries
+        .where((e) => e.value.incomeType == IncomeType.varisankhya)
+        .toList();
 
-    final donationBills =
-        entries.where((e) => e.value.incomeType == "Donation").toList();
+    final donationBills = entries
+        .where((e) => e.value.incomeType == IncomeType.donation)
+        .toList();
 
     // Separate analytics for each group
     final analyticsVar = db.computeAnalytics(varisankhyaBills);
@@ -125,7 +114,7 @@ class _BillsByPeriodScreenState extends State<BillsByPeriodScreen> {
           _pdfBtn("Varisankhya Report", Colors.teal, () async {
             await PdfService().generateIncomeTypeMonthlyReport(
               month: widget.month!,
-              type: "Varisankhya",
+              type: IncomeType.varisankhya,
               bills: varisankhyaBills
                   .map((e) => MapEntry(e.key as int, e.value))
                   .toList(),
@@ -135,7 +124,7 @@ class _BillsByPeriodScreenState extends State<BillsByPeriodScreen> {
           _pdfBtn("Donation Report", Colors.orange, () async {
             await PdfService().generateIncomeTypeMonthlyReport(
               month: widget.month!,
-              type: "Donation",
+              type: IncomeType.donation,
               bills: donationBills
                   .map((e) => MapEntry(e.key as int, e.value))
                   .toList(),
@@ -162,6 +151,7 @@ class _BillsByPeriodScreenState extends State<BillsByPeriodScreen> {
       label: Text(text, style: const TextStyle(color: Colors.white)),
       onPressed: () async {
         await action();
+        if (!mounted) return;
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text("$text downloaded!")));
       },
@@ -209,8 +199,8 @@ class _BillsByPeriodScreenState extends State<BillsByPeriodScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(18),
-        color: Colors.white.withOpacity(0.18),
-        border: Border.all(color: Colors.white.withOpacity(0.2)),
+        color: Colors.white.withValues(alpha: 0.18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
       ),
       child: Row(
         children: [
@@ -236,22 +226,14 @@ class _BillsByPeriodScreenState extends State<BillsByPeriodScreen> {
 
   /// Bill List
   Widget _billList(List<MapEntry<dynamic, Bill>> entries) {
-    return ValueListenableBuilder(
-      valueListenable: db.billsListenable(),
-      builder: (_, __, ___) {
-        final newEntries =
-            widget.month != null ? db.billsForMonth(widget.month!) : entries;
-
-        return ListView.separated(
-          padding: const EdgeInsets.all(16),
-          itemCount: newEntries.length,
-          separatorBuilder: (_, __) => const SizedBox(height: 12),
-          itemBuilder: (_, i) {
-            final key = newEntries[i].key as int;
-            final bill = newEntries[i].value;
-            return _BillTile(billKey: key, bill: bill);
-          },
-        );
+    return ListView.separated(
+      padding: const EdgeInsets.all(16),
+      itemCount: entries.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (_, i) {
+        final key = entries[i].key as int;
+        final bill = entries[i].value;
+        return _BillTile(billKey: key, bill: bill);
       },
     );
   }
@@ -267,14 +249,14 @@ class _BillTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final db = Provider.of<DbService>(context, listen: false);
-    final bool paid = bill.status == 'paid';
+    final paid = bill.isPaid;
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: paid
-            ? Colors.green.withOpacity(0.08)
-            : Colors.red.withOpacity(0.08),
+            ? Colors.green.withValues(alpha: 0.08)
+            : Colors.red.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: paid ? Colors.green.shade300 : Colors.red.shade300,
@@ -417,7 +399,7 @@ class _BillTile extends StatelessWidget {
 
                   if (confirm == true) {
                     await db.deleteBill(billKey);
-
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text("Bill Deleted"),
@@ -436,6 +418,7 @@ class _BillTile extends StatelessWidget {
                       billKey: billKey,
                       bill: bill,
                     );
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text("Receipt downloaded!")),
                     );

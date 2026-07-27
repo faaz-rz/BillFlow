@@ -8,7 +8,11 @@ class EditExpenseScreen extends StatefulWidget {
   final int expenseKey;
   final Expense expense;
 
-  EditExpenseScreen({required this.expenseKey, required this.expense});
+  const EditExpenseScreen({
+    super.key,
+    required this.expenseKey,
+    required this.expense,
+  });
 
   @override
   State<EditExpenseScreen> createState() => _EditExpenseScreenState();
@@ -35,8 +39,17 @@ class _EditExpenseScreenState extends State<EditExpenseScreen> {
   }
 
   @override
+  void dispose() {
+    chrController.dispose();
+    particularsController.dispose();
+    detailsController.dispose();
+    amountController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final db = Provider.of<DbService>(context);
+    final db = Provider.of<DbService>(context, listen: false);
 
     return Scaffold(
       appBar: AppBar(
@@ -45,10 +58,32 @@ class _EditExpenseScreenState extends State<EditExpenseScreen> {
           IconButton(
             icon: Icon(Icons.delete, color: Colors.red),
             onPressed: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (dialogContext) => AlertDialog(
+                  title: const Text("Delete expense?"),
+                  content: const Text(
+                    "This expense will be permanently removed.",
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      child: const Text("Cancel"),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                      child: const Text("Delete"),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true) return;
               await db.deleteExpense(widget.expenseKey);
+              if (!context.mounted) return;
+              final messenger = ScaffoldMessenger.of(context);
               Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text("Expense Deleted")),
+              messenger.showSnackBar(
+                const SnackBar(content: Text("Expense Deleted")),
               );
             },
           )
@@ -81,7 +116,7 @@ class _EditExpenseScreenState extends State<EditExpenseScreen> {
                 Text("Date: ${DateFormat('dd/MM/yyyy').format(selectedDate)}"),
                 Spacer(),
                 TextButton(
-                  child: Text("Pick Date"),
+                  child: const Text("Pick Date"),
                   onPressed: () async {
                     final d = await showDatePicker(
                       context: context,
@@ -96,23 +131,41 @@ class _EditExpenseScreenState extends State<EditExpenseScreen> {
             ),
             SizedBox(height: 20),
             ElevatedButton(
-              child: Text("Update"),
               onPressed: () async {
+                final parsedAmount =
+                    double.tryParse(amountController.text.trim());
+                if (chrController.text.trim().isEmpty ||
+                    particularsController.text.trim().isEmpty ||
+                    parsedAmount == null ||
+                    parsedAmount <= 0) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        "Enter CHR, particulars, and a valid amount",
+                      ),
+                    ),
+                  );
+                  return;
+                }
+
                 final updated = Expense(
                   chrNo: chrController.text.trim(),
                   date: selectedDate,
                   particulars: particularsController.text.trim(),
                   details: detailsController.text.trim(),
-                  amount: double.tryParse(amountController.text) ?? 0.0,
+                  amount: parsedAmount,
                 );
 
                 await db.updateExpense(widget.expenseKey, updated);
+                if (!context.mounted) return;
+                final messenger = ScaffoldMessenger.of(context);
                 Navigator.pop(context);
 
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text("Expense Updated")),
+                messenger.showSnackBar(
+                  const SnackBar(content: Text("Expense Updated")),
                 );
               },
+              child: const Text("Update"),
             ),
           ],
         ),

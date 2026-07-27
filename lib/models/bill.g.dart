@@ -22,7 +22,7 @@ class BillAdapter extends TypeAdapter<Bill> {
       phone: fields[2] as String,
       month: fields[3] as String,
       amount: fields[4] as double,
-      incomeType: (fields[8] as String?) ?? "Varisankhya",
+      incomeType: fields[8] == null ? 'Varisankhya' : fields[8] as String,
       status: fields[5] as String,
       createdAt: fields[6] as DateTime?,
       paidAt: fields[7] as DateTime?,

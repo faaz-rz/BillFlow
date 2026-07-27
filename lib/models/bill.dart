@@ -2,6 +2,18 @@ import 'package:hive/hive.dart';
 
 part 'bill.g.dart'; // <-- required for auto-generated adapter
 
+abstract final class BillStatus {
+  static const paid = 'paid';
+  static const unpaid = 'unpaid';
+}
+
+abstract final class IncomeType {
+  static const varisankhya = 'Varisankhya';
+  static const donation = 'Donation';
+
+  static const values = [varisankhya, donation];
+}
+
 @HiveType(typeId: 1)
 class Bill extends HiveObject {
   @HiveField(0)
@@ -28,7 +40,7 @@ class Bill extends HiveObject {
   @HiveField(7)
   DateTime? paidAt;
 
-  @HiveField(8)
+  @HiveField(8, defaultValue: IncomeType.varisankhya)
   String incomeType; // donation / varisankhya
 
   Bill({
@@ -38,8 +50,35 @@ class Bill extends HiveObject {
     required this.month,
     required this.amount,
     required this.incomeType,
-    this.status = 'unpaid',
+    this.status = BillStatus.unpaid,
     DateTime? createdAt,
     this.paidAt,
   }) : createdAt = createdAt ?? DateTime.now();
+
+  bool get isPaid => status == BillStatus.paid;
+
+  Bill copyWith({
+    String? customerId,
+    String? customerName,
+    String? phone,
+    String? month,
+    double? amount,
+    String? status,
+    DateTime? createdAt,
+    DateTime? paidAt,
+    bool clearPaidAt = false,
+    String? incomeType,
+  }) {
+    return Bill(
+      customerId: customerId ?? this.customerId,
+      customerName: customerName ?? this.customerName,
+      phone: phone ?? this.phone,
+      month: month ?? this.month,
+      amount: amount ?? this.amount,
+      status: status ?? this.status,
+      createdAt: createdAt ?? this.createdAt,
+      paidAt: clearPaidAt ? null : paidAt ?? this.paidAt,
+      incomeType: incomeType ?? this.incomeType,
+    );
+  }
 }

@@ -34,14 +34,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget build(BuildContext context) {
     db = Provider.of<DbService>(context, listen: false);
 
-    final yearsSet = <String>{};
-    for (var e in db.allBillsList()) {
-      final year = e.value.month.split('-').first;
-      yearsSet.add(year);
-    }
-
-    final years = yearsSet.toList()..sort((a, b) => b.compareTo(a));
-
     return Scaffold(
       backgroundColor: const Color(0xFFF6FBFA),
       appBar: AppBar(
@@ -72,121 +64,141 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
             ),
-            SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildTopSummaryRow(),
-                  const SizedBox(height: 16),
+            AnimatedBuilder(
+              animation: Listenable.merge([
+                db.customersListenable(),
+                db.billsListenable(),
+              ]),
+              builder: (context, _) {
+                final years = db
+                    .allBillsList()
+                    .map((entry) => entry.value.month.split('-').first)
+                    .toSet()
+                    .toList()
+                  ..sort((a, b) => b.compareTo(a));
 
-                  // ACTION BUTTONS
-                  Row(
+                return SingleChildScrollView(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _outlineGlassButton(
-                        Icons.person_add,
-                        'Customers',
-                        () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const CustomersScreen()),
-                        ),
+                      _buildTopSummaryRow(),
+                      const SizedBox(height: 16),
+
+                      // ACTION BUTTONS
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _outlineGlassButton(
+                            Icons.person_add,
+                            'Customers',
+                            () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const CustomersScreen()),
+                            ),
+                          ),
+                          _outlineGlassButton(
+                            Icons.add_box,
+                            'Create Bill',
+                            () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const CreateBillScreen()),
+                            ),
+                          ),
+                          _outlineGlassButton(
+                            Icons.analytics,
+                            'Analytics',
+                            () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const BillsByPeriodScreen()),
+                            ),
+                          ),
+                          _outlineGlassButton(
+                            Icons.money_off,
+                            'Expenses',
+                            () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const ExpensesTab(),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 8),
-                      _outlineGlassButton(
-                        Icons.add_box,
-                        'Create Bill',
-                        () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const CreateBillScreen()),
-                        ),
+
+                      const SizedBox(height: 22),
+
+                      Text(
+                        'Years',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
                       ),
-                      const SizedBox(width: 8),
-                      _outlineGlassButton(
-                        Icons.analytics,
-                        'Analytics',
-                        () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const BillsByPeriodScreen()),
-                        ),
+                      const SizedBox(height: 12),
+
+                      SizedBox(
+                        height: 180,
+                        child: years.isEmpty
+                            ? Center(
+                                child: Text('No billing years yet',
+                                    style: TextStyle(color: Colors.grey[700])),
+                              )
+                            : ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: years.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(width: 12),
+                                itemBuilder: (_, i) {
+                                  final y = years[i];
+                                  final entries = db.billsForYear(y);
+                                  final analytics =
+                                      db.computeAnalytics(entries);
+                                  final isSelected = selectedYear == y;
+
+                                  return GestureDetector(
+                                    onTap: () {
+                                      setState(() {
+                                        selectedYear =
+                                            selectedYear == y ? null : y;
+                                        selectedMonth = null;
+                                      });
+                                    },
+                                    child: _YearCard(
+                                      year: y,
+                                      total: analytics['total'],
+                                      paidCount: analytics['paidCount'],
+                                      paidAmount: analytics['paidAmount'],
+                                      unpaidCount: analytics['unpaidCount'],
+                                      unpaidAmount: analytics['unpaidAmount'],
+                                      selected: isSelected,
+                                    ),
+                                  );
+                                },
+                              ),
                       ),
-                      SizedBox(width: 8),
-                      _outlineGlassButton(
-                        Icons.money_off,
-                        'Expenses',
-                        () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => ExpensesTab()),
-                        ),
-                      ),
+
+                      const SizedBox(height: 18),
+
+                      selectedYear != null
+                          ? _buildYearDetails(selectedYear!)
+                          : Padding(
+                              padding:
+                                  const EdgeInsets.only(top: 8.0, bottom: 40),
+                              child: Text(
+                                'Tap a year to view month analytics & bills.',
+                                style: TextStyle(color: Colors.grey[700]),
+                              ),
+                            ),
                     ],
                   ),
-
-                  const SizedBox(height: 22),
-
-                  Text(
-                    'Years',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 12),
-
-                  SizedBox(
-                    height: 180,
-                    child: years.isEmpty
-                        ? Center(
-                            child: Text('No billing years yet',
-                                style: TextStyle(color: Colors.grey[700])),
-                          )
-                        : ListView.separated(
-                            scrollDirection: Axis.horizontal,
-                            itemCount: years.length,
-                            separatorBuilder: (_, __) =>
-                                const SizedBox(width: 12),
-                            itemBuilder: (_, i) {
-                              final y = years[i];
-                              final entries = db.billsForYear(y);
-                              final analytics = db.computeAnalytics(entries);
-                              final isSelected = selectedYear == y;
-
-                              return GestureDetector(
-                                onTap: () {
-                                  setState(() {
-                                    selectedYear = selectedYear == y ? null : y;
-                                    selectedMonth = null;
-                                  });
-                                },
-                                child: _YearCard(
-                                  year: y,
-                                  total: analytics['total'],
-                                  paidCount: analytics['paidCount'],
-                                  paidAmount: analytics['paidAmount'],
-                                  unpaidCount: analytics['unpaidCount'],
-                                  unpaidAmount: analytics['unpaidAmount'],
-                                  selected: isSelected,
-                                ),
-                              );
-                            },
-                          ),
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  selectedYear != null
-                      ? _buildYearDetails(selectedYear!)
-                      : Padding(
-                          padding: const EdgeInsets.only(top: 8.0, bottom: 40),
-                          child: Text(
-                            'Tap a year to view month analytics & bills.',
-                            style: TextStyle(color: Colors.grey[700]),
-                          ),
-                        ),
-                ],
-              ),
+                );
+              },
             ),
           ],
         ),
@@ -196,36 +208,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   // SUMMARY ROW
   Widget _buildTopSummaryRow() {
-    return ValueListenableBuilder(
-      valueListenable: db.customersListenable(),
-      builder: (_, __, ___) {
-        final custCount = db.allCustomersList().length;
-        return ValueListenableBuilder(
-          valueListenable: db.billsListenable(),
-          builder: (_, __, ___) {
-            final allBills = db.allBillsList();
-            final totalBills = allBills.length;
-            final unpaid =
-                allBills.where((e) => e.value.status != 'paid').length;
+    final custCount = db.allCustomersList().length;
+    final allBills = db.allBillsList();
+    final unpaid = allBills.where((e) => !e.value.isPaid).length;
 
-            return Row(
-              children: [
-                Expanded(
-                    child: _glassSummary('Customers', '$custCount',
-                        icon: Icons.people)),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: _glassSummary('Total Bills', '$totalBills',
-                        icon: Icons.receipt_long)),
-                const SizedBox(width: 12),
-                Expanded(
-                    child: _glassSummary('Unpaid', '$unpaid',
-                        color: Colors.red, icon: Icons.error)),
-              ],
-            );
-          },
-        );
-      },
+    return Row(
+      children: [
+        Expanded(
+          child: _glassSummary(
+            'Customers',
+            '$custCount',
+            icon: Icons.people,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _glassSummary(
+            'Total Bills',
+            '${allBills.length}',
+            icon: Icons.receipt_long,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _glassSummary(
+            'Unpaid',
+            '$unpaid',
+            color: Colors.red,
+            icon: Icons.error,
+          ),
+        ),
+      ],
     );
   }
 
@@ -233,19 +246,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _buildYearDetails(String year) {
     final entries = db.billsForYear(year);
     final analytics = db.computeAnalytics(entries);
+    final yearlyIncome = db.computeYearlyIncomeAnalytics(entries);
     final months = db.monthsInYear(year);
 
-    final varisankhyaIncome = entries
-        .where((e) =>
-            e.value.incomeType == "Varisankhya" && e.value.status == "paid")
-        .fold(0.0, (s, e) => s + e.value.amount);
-
-    final donationIncome = entries
-        .where(
-            (e) => e.value.incomeType == "Donation" && e.value.status == "paid")
-        .fold(0.0, (s, e) => s + e.value.amount);
-
-    final totalIncome = varisankhyaIncome + donationIncome;
+    final varisankhyaIncome = yearlyIncome['varIncome'] as double;
+    final donationIncome = yearlyIncome['donIncome'] as double;
+    final totalIncome = yearlyIncome['totalYearIncome'] as double;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -318,31 +324,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             onPressed: () async {
               final entries = db.billsForYear(year);
-
-              // You already compute analytics earlier — let’s recompute cleanly
-              final analytics = {
-                "totalBills": entries.length,
-                "paidCount":
-                    entries.where((e) => e.value.status == "paid").length,
-                "unpaidCount":
-                    entries.where((e) => e.value.status != "paid").length,
-                "paidAmount": entries
-                    .where((e) => e.value.status == "paid")
-                    .fold(0.0, (s, e) => s + e.value.amount),
-                "unpaidAmount": entries
-                    .where((e) => e.value.status != "paid")
-                    .fold(0.0, (s, e) => s + e.value.amount),
-                "varIncome": entries
-                    .where((e) => e.value.incomeType == "Varisankhya")
-                    .fold(0.0, (s, e) => s + e.value.amount),
-                "donIncome": entries
-                    .where((e) => e.value.incomeType == "Donation")
-                    .fold(0.0, (s, e) => s + e.value.amount),
-              };
-
-              analytics["totalYearIncome"] =
-                  (analytics["varIncome"] as num? ?? 0) +
-                      (analytics["donIncome"] as num? ?? 0);
+              final analytics = db.computeYearlyIncomeAnalytics(entries);
 
               await PdfService().generateYearlyReport(
                 year: year,
@@ -352,6 +334,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 analytics: analytics,
               );
 
+              if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(content: Text("Yearly Report Downloaded!")),
               );
@@ -371,12 +354,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               return _MonthChip(
                 monthLabel: db.displayMonth(m),
                 paidCount: entries
-                    .where(
-                        (e) => e.value.month == m && e.value.status == 'paid')
+                    .where((e) => e.value.month == m && e.value.isPaid)
                     .length,
                 unpaidCount: entries
-                    .where(
-                        (e) => e.value.month == m && e.value.status != 'paid')
+                    .where((e) => e.value.month == m && !e.value.isPaid)
                     .length,
                 selected: selectedMonth == m,
                 onTapView: () {
@@ -401,10 +382,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           height: MediaQuery.of(context).size.height * 0.45,
           child: selectedMonth == null
               ? _YearBillList(yearEntries: entries)
-              : _MonthBillList(
-                  month: selectedMonth!,
-                  entries: db.billsForMonth(selectedMonth!),
-                ),
+              : _MonthBillList(month: selectedMonth!),
         ),
       ],
     );
@@ -414,19 +392,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _glassSummary(String label, String value,
       {Color? color, IconData? icon}) {
     return _GlassCard(
-      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 18),
-      child: Row(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          if (icon != null) Icon(icon, color: Colors.teal),
-          const SizedBox(width: 12),
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label,
-                style: TextStyle(color: Colors.grey[800], fontSize: 13)),
-            const SizedBox(height: 6),
-            Text(value,
-                style:
-                    const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-          ])
+          if (icon != null) Icon(icon, color: color ?? Colors.teal),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: TextStyle(color: Colors.grey[800], fontSize: 13),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
+          ),
         ],
       ),
     );
@@ -451,20 +438,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _glassButton(IconData icon, String label, VoidCallback onTap) {
-    return GestureDetector(
-      onTap: onTap,
-      child: _GlassCard(
-        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-        child: Row(children: [
-          Icon(icon, color: Colors.teal),
-          const SizedBox(width: 10),
-          Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-        ]),
       ),
     );
   }
@@ -514,7 +487,7 @@ class _YearCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
       border: selected
           ? Border.all(color: Colors.teal, width: 2)
-          : Border.all(color: Colors.teal.withOpacity(0.3)),
+          : Border.all(color: Colors.teal.withValues(alpha: 0.3)),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
@@ -589,8 +562,6 @@ class _YearBillList extends StatelessWidget {
             final entry = yearEntries[idx];
             final key = entry.key as int;
             final bill = entry.value;
-            final paid = bill?.status == 'paid';
-
             return DashboardBillTile(billKey: key, bill: bill);
           },
         );
@@ -603,9 +574,8 @@ class _YearBillList extends StatelessWidget {
 // MONTH BILL LIST
 class _MonthBillList extends StatelessWidget {
   final String month;
-  final List<MapEntry<dynamic, dynamic>> entries;
 
-  const _MonthBillList({required this.month, required this.entries});
+  const _MonthBillList({required this.month});
 
   @override
   Widget build(BuildContext context) {
@@ -628,8 +598,6 @@ class _MonthBillList extends StatelessWidget {
           itemBuilder: (_, i) {
             final key = updatedEntries[i].key as int;
             final bill = updatedEntries[i].value;
-            final paid = bill.status == 'paid';
-
             return DashboardBillTile(billKey: key, bill: bill);
           },
         );
@@ -644,19 +612,23 @@ class DashboardBillTile extends StatelessWidget {
   final int billKey;
   final Bill bill;
 
-  const DashboardBillTile({required this.billKey, required this.bill});
+  const DashboardBillTile({
+    super.key,
+    required this.billKey,
+    required this.bill,
+  });
 
   @override
   Widget build(BuildContext context) {
     final db = Provider.of<DbService>(context, listen: false);
-    final bool paid = bill.status == 'paid';
+    final paid = bill.isPaid;
 
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: paid
-            ? Colors.green.withOpacity(0.08)
-            : Colors.red.withOpacity(0.08),
+            ? Colors.green.withValues(alpha: 0.08)
+            : Colors.red.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
           color: paid ? Colors.green.shade300 : Colors.red.shade300,
@@ -760,6 +732,7 @@ class DashboardBillTile extends StatelessWidget {
                       billKey: billKey,
                       bill: bill,
                     );
+                    if (!context.mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text("Receipt downloaded!")),
                     );
@@ -820,7 +793,7 @@ class _MonthChip extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         border: selected
             ? Border.all(color: Colors.teal, width: 2)
-            : Border.all(color: Colors.teal.withOpacity(0.3)),
+            : Border.all(color: Colors.teal.withValues(alpha: 0.3)),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -871,18 +844,17 @@ class _MonthChip extends StatelessWidget {
 class _GlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
-  final double borderRadius;
   final BoxBorder? border;
 
   const _GlassCard({
     required this.child,
     this.padding = const EdgeInsets.all(12),
-    this.borderRadius = 14,
     this.border,
   });
 
   @override
   Widget build(BuildContext context) {
+    const borderRadius = 14.0;
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
       child: BackdropFilter(
@@ -891,8 +863,9 @@ class _GlassCard extends StatelessWidget {
           padding: padding,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(borderRadius),
-            border: border ?? Border.all(color: Colors.white.withOpacity(0.12)),
-            color: Colors.white.withOpacity(0.16),
+            border: border ??
+                Border.all(color: Colors.white.withValues(alpha: 0.12)),
+            color: Colors.white.withValues(alpha: 0.16),
           ),
           child: child,
         ),

@@ -50,8 +50,8 @@ class PdfService {
     final body = pw.TextStyle(font: regular, fontSize: 12);
     final heading = pw.TextStyle(font: bold, fontSize: 14);
 
-    final paidBills = bills.where((e) => e.value.status == 'paid').toList();
-    final unpaidBills = bills.where((e) => e.value.status != 'paid').toList();
+    final paidBills = bills.where((e) => e.value.isPaid).toList();
+    final unpaidBills = bills.where((e) => !e.value.isPaid).toList();
 
     pdf.addPage(
       pw.MultiPage(
@@ -97,7 +97,7 @@ class PdfService {
           if (paidBills.isEmpty)
             pw.Text("No paid bills for this month.", style: body)
           else
-            pw.Table.fromTextArray(
+            pw.TableHelper.fromTextArray(
               cellStyle: body,
               headerStyle: heading,
               columnWidths: {
@@ -131,7 +131,7 @@ class PdfService {
           if (unpaidBills.isEmpty)
             pw.Text("No unpaid bills for this month.", style: body)
           else
-            pw.Table.fromTextArray(
+            pw.TableHelper.fromTextArray(
               cellStyle: body,
               headerStyle: heading,
               columnWidths: {
@@ -167,9 +167,8 @@ class PdfService {
   }) async {
     final filtered = bills.where((e) => e.value.incomeType == type).toList();
 
-    final paidBills = filtered.where((e) => e.value.status == 'paid').toList();
-    final unpaidBills =
-        filtered.where((e) => e.value.status != 'paid').toList();
+    final paidBills = filtered.where((e) => e.value.isPaid).toList();
+    final unpaidBills = filtered.where((e) => !e.value.isPaid).toList();
 
     final pdf = pw.Document();
     final regular = await _regularFont();
@@ -270,7 +269,7 @@ class PdfService {
                     ),
                   ],
                 );
-              }).toList(),
+              }),
             ],
           ),
 
@@ -316,7 +315,7 @@ class PdfService {
                     ),
                   ],
                 );
-              }).toList(),
+              }),
             ],
           ),
         ],
@@ -357,8 +356,8 @@ class PdfService {
       color: PdfColors.red,
     );
 
-    final paidBills = bills.where((e) => e.value.status == 'paid').toList();
-    final unpaidBills = bills.where((e) => e.value.status != 'paid').toList();
+    final paidBills = bills.where((e) => e.value.isPaid).toList();
+    final unpaidBills = bills.where((e) => !e.value.isPaid).toList();
 
     pdf.addPage(
       pw.MultiPage(
@@ -382,9 +381,11 @@ class PdfService {
           // ================= SUMMARY =================
           pw.Table(border: pw.TableBorder.all(), children: [
             row(body, "Total Bills", (analytics['totalCount'] ?? 0).toString()),
-            row(body, "Varisankhya Income", money(analytics['var'])),
-            row(body, "Donation Income", money(analytics['don'])),
-            row(body, "Combined Income", money(analytics['combined'])),
+            row(body, "Total Billed", money(analytics['totalBilled'])),
+            row(body, "Varisankhya Collected", money(analytics['var'])),
+            row(body, "Donation Collected", money(analytics['don'])),
+            row(body, "Total Collected", money(analytics['combined'])),
+            row(body, "Outstanding", money(analytics['outstanding'])),
           ]),
 
           pw.SizedBox(height: 25),
@@ -441,7 +442,7 @@ class PdfService {
                       ),
                     ],
                   );
-                }).toList(),
+                }),
               ],
             ),
 
@@ -490,7 +491,7 @@ class PdfService {
                       ),
                     ],
                   );
-                }).toList(),
+                }),
               ],
             ),
         ],
@@ -528,15 +529,15 @@ class PdfService {
       color: PdfColors.red,
     );
 
-    final paidBills = bills.where((e) => e.value.status == 'paid').toList();
-    final unpaidBills = bills.where((e) => e.value.status != 'paid').toList();
-
-    // ✅ SORT bills by Month then created date (UNCHANGED)
     final sortedBills = [...bills]..sort((a, b) {
         final monthCompare = a.value.month.compareTo(b.value.month);
         if (monthCompare != 0) return monthCompare;
         return a.value.createdAt.compareTo(b.value.createdAt);
       });
+    final paidBills =
+        sortedBills.where((e) => e.value.status == BillStatus.paid).toList();
+    final unpaidBills =
+        sortedBills.where((e) => e.value.status != BillStatus.paid).toList();
 
     pdf.addPage(
       pw.MultiPage(
@@ -570,9 +571,18 @@ class PdfService {
               "Unpaid Bills",
               "${analytics['unpaidCount']} (${money(analytics['unpaidAmount'])})",
             ),
-            row(body, "Varisankhya Income", money(analytics['varIncome'])),
-            row(body, "Donation Income", money(analytics['donIncome'])),
-            row(body, "Total Year Income", money(analytics['totalYearIncome'])),
+            row(body, "Total Billed", money(analytics['totalBilled'])),
+            row(
+              body,
+              "Varisankhya Collected",
+              money(analytics['varIncome']),
+            ),
+            row(body, "Donation Collected", money(analytics['donIncome'])),
+            row(
+              body,
+              "Total Collected",
+              money(analytics['totalYearIncome']),
+            ),
           ]),
 
           // =========================
@@ -640,7 +650,7 @@ class PdfService {
                     child: pw.Text(b.incomeType, style: paidStyle),
                   ),
                 ]);
-              }).toList(),
+              }),
             ],
           ),
 
@@ -702,7 +712,7 @@ class PdfService {
                     child: pw.Text(b.incomeType, style: unpaidStyle),
                   ),
                 ]);
-              }).toList(),
+              }),
             ],
           ),
         ],
@@ -743,7 +753,7 @@ class PdfService {
             row(text, "Total Expense", money(totalExpense)),
           ]),
           pw.SizedBox(height: 20),
-          pw.Table.fromTextArray(
+          pw.TableHelper.fromTextArray(
             cellStyle: text,
             headerStyle: boldText,
             columnWidths: {
@@ -800,7 +810,7 @@ class PdfService {
             row(text, "Total Expense", money(totalExpense)),
           ]),
           pw.SizedBox(height: 20),
-          pw.Table.fromTextArray(
+          pw.TableHelper.fromTextArray(
             cellStyle: text,
             headerStyle: boldText,
             columnWidths: {
@@ -1056,8 +1066,8 @@ class PdfService {
     final dir = await _getDownloadsFolder();
     final file = File("${dir.path}/$filename");
 
-    await file.writeAsBytes(await pdf.save());
-    OpenFile.open(file.path);
+    await file.writeAsBytes(await pdf.save(), flush: true);
+    await OpenFile.open(file.path);
 
     return file;
   }
@@ -1066,14 +1076,22 @@ class PdfService {
   // DETECT DOWNLOADS FOLDER
   // ============================================================
   Future<Directory> _getDownloadsFolder() async {
-    Directory? downloads;
-    if (Platform.isAndroid || Platform.isIOS) {
-      downloads = await getDownloadsDirectory();
-    } else {
-      downloads =
-          Directory("${Platform.environment['USERPROFILE']}\\Downloads");
+    try {
+      final downloads = await getDownloadsDirectory();
+      if (downloads != null) {
+        if (!await downloads.exists()) {
+          await downloads.create(recursive: true);
+        }
+        return downloads;
+      }
+    } on Exception {
+      // Some platforms do not expose a public Downloads directory.
     }
-    if (!downloads!.existsSync()) downloads.createSync(recursive: true);
-    return downloads;
+
+    final documents = await getApplicationDocumentsDirectory();
+    if (!await documents.exists()) {
+      await documents.create(recursive: true);
+    }
+    return documents;
   }
 }

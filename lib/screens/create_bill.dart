@@ -24,7 +24,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
   String? selectedPhone;
 
   // ⭐ ADDED — income type selection
-  String incomeType = "Varisankhya";
+  String incomeType = IncomeType.varisankhya;
 
   @override
   void dispose() {
@@ -69,7 +69,15 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (value) {
+                  setState(() {
+                    if (value.trim() != selectedCustomerName) {
+                      selectedCustomerId = null;
+                      selectedCustomerName = null;
+                      selectedPhone = null;
+                    }
+                  });
+                },
               ),
 
               const SizedBox(height: 12),
@@ -140,7 +148,7 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                   const SizedBox(width: 10),
                   DropdownButton<String>(
                     value: incomeType,
-                    items: ["Varisankhya", "Donation"].map((t) {
+                    items: IncomeType.values.map((t) {
                       return DropdownMenuItem(
                         value: t,
                         child: Text(t),
@@ -235,17 +243,17 @@ class _CreateBillScreenState extends State<CreateBillScreen> {
                       incomeType: incomeType, // ⭐ ADDED
                       createdAt: DateTime.now(),
                       paidAt: null,
-                      status: "unpaid",
+                      status: BillStatus.unpaid,
                       amount: amount,
                     );
 
                     final key = await db.addBill(bill);
-
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    if (!context.mounted) return;
+                    final messenger = ScaffoldMessenger.of(context);
+                    Navigator.pop(context);
+                    messenger.showSnackBar(
                       SnackBar(content: Text("Bill created (#$key)")),
                     );
-
-                    Navigator.pop(context);
                   },
                   child: const Text(
                     "Create Bill",

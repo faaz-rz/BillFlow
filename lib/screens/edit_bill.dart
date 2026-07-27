@@ -33,6 +33,12 @@ class _EditBillScreenState extends State<EditBillScreen> {
   }
 
   @override
+  void dispose() {
+    amountController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final db = Provider.of<DbService>(context, listen: false);
 
@@ -68,7 +74,7 @@ class _EditBillScreenState extends State<EditBillScreen> {
                 const SizedBox(width: 12),
                 DropdownButton<String>(
                   value: selectedIncomeType,
-                  items: ["Varisankhya", "Donation"]
+                  items: IncomeType.values
                       .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                       .toList(),
                   onChanged: (val) => setState(() => selectedIncomeType = val!),
@@ -87,7 +93,7 @@ class _EditBillScreenState extends State<EditBillScreen> {
                   onPressed: () async {
                     final picked = await showDatePicker(
                       context: context,
-                      initialDate: DateTime.now(),
+                      initialDate: DateFormat("yyyy-MM").parse(selectedMonth),
                       firstDate: DateTime(DateTime.now().year - 5),
                       lastDate: DateTime(DateTime.now().year + 5),
                     );
@@ -116,17 +122,25 @@ class _EditBillScreenState extends State<EditBillScreen> {
                 ),
                 onPressed: () async {
                   final newAmount = double.tryParse(amountController.text) ?? 0;
+                  if (newAmount <= 0) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text("Enter a valid amount")),
+                    );
+                    return;
+                  }
 
-                  widget.bill.amount = newAmount;
-                  widget.bill.month = selectedMonth;
-                  widget.bill.incomeType = selectedIncomeType;
-
-                  await db.updateBill(widget.billKey, widget.bill);
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text("Bill Updated!")));
-
+                  final updatedBill = widget.bill.copyWith(
+                    amount: newAmount,
+                    month: selectedMonth,
+                    incomeType: selectedIncomeType,
+                  );
+                  await db.updateBill(widget.billKey, updatedBill);
+                  if (!context.mounted) return;
+                  final messenger = ScaffoldMessenger.of(context);
                   Navigator.pop(context);
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text("Bill Updated!")),
+                  );
                 },
                 child: const Text("Save Changes",
                     style: TextStyle(color: Colors.white)),

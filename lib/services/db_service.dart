@@ -1,15 +1,23 @@
-import 'package:hive/hive.dart';
-import 'package:hive_flutter/hive_flutter.dart';
 import 'package:flutter/foundation.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:intl/intl.dart';
+
 import '../models/customer.dart';
 import '../models/bill.dart';
 import '../models/expense.dart';
-import 'package:intl/intl.dart';
 
 class DbService {
-  final Box<Customer> _customers = Hive.box<Customer>('customers');
-  final Box<Bill> _bills = Hive.box<Bill>('bills');
-  final Box<Expense> _expenses = Hive.box<Expense>('expenses');
+  final Box<Customer> _customers;
+  final Box<Bill> _bills;
+  final Box<Expense> _expenses;
+
+  DbService({
+    Box<Customer>? customersBox,
+    Box<Bill>? billsBox,
+    Box<Expense>? expensesBox,
+  })  : _customers = customersBox ?? Hive.box<Customer>('customers'),
+        _bills = billsBox ?? Hive.box<Bill>('bills'),
+        _expenses = expensesBox ?? Hive.box<Expense>('expenses');
 
   // ===========================
   // CUSTOMER SECTION
@@ -25,15 +33,25 @@ class DbService {
 
   Customer? getCustomerByKey(int key) => _customers.get(key);
 
+  bool customerPhoneExists(String phone, {int? excludingKey}) {
+    final normalizedPhone = phone.trim();
+    return _customers.toMap().entries.any(
+          (entry) =>
+              entry.key != excludingKey &&
+              entry.value.phone.trim() == normalizedPhone,
+        );
+  }
+
   Future<void> deleteCustomer(int key) async {
-    final billsToDelete = _bills
+    final billKeysToDelete = _bills
         .toMap()
         .entries
         .where((e) => e.value.customerId == key.toString())
+        .map((e) => e.key)
         .toList();
 
-    for (var b in billsToDelete) {
-      await _bills.delete(b.key);
+    if (billKeysToDelete.isNotEmpty) {
+      await _bills.deleteAll(billKeysToDelete);
     }
 
     await _customers.delete(key);
@@ -57,11 +75,11 @@ class DbService {
   Future<void> togglePaid(int key) async {
     final b = _bills.get(key);
     if (b != null) {
-      if (b.status == 'paid') {
-        b.status = 'unpaid';
+      if (b.isPaid) {
+        b.status = BillStatus.unpaid;
         b.paidAt = null;
       } else {
-        b.status = 'paid';
+        b.status = BillStatus.paid;
         b.paidAt = DateTime.now();
       }
       await _bills.put(key, b);
@@ -72,11 +90,34 @@ class DbService {
   // BILL FILTER HELPERS
   // ===========================
 
-  List<MapEntry<dynamic, Bill>> billsForYear(String year) =>
-      allBillsList().where((e) => e.value.month.startsWith(year)).toList();
+  List<MapEntry<dynamic, Bill>> filterBills({
+    String? year,
+    String? month,
+    int? customerKey,
+  }) {
+    final entries = allBillsList().where((entry) {
+      final bill = entry.value;
+      if (customerKey != null && bill.customerId != customerKey.toString()) {
+        return false;
+      }
+      if (year != null && !bill.month.startsWith(year)) {
+        return false;
+      }
+      if (month != null && bill.month != month) {
+        return false;
+      }
+      return true;
+    }).toList();
 
-  List<MapEntry<dynamic, Bill>> billsForMonth(String m) =>
-      allBillsList().where((e) => e.value.month == m).toList();
+    entries.sort((a, b) => b.value.createdAt.compareTo(a.value.createdAt));
+    return entries;
+  }
+
+  List<MapEntry<dynamic, Bill>> billsForYear(String year) =>
+      filterBills(year: year);
+
+  List<MapEntry<dynamic, Bill>> billsForMonth(String month) =>
+      filterBills(month: month);
 
   List<String> monthsInYear(String year) {
     final set = <String>{};
@@ -94,8 +135,8 @@ class DbService {
   Map<String, dynamic> computeAnalytics(List<MapEntry<dynamic, Bill>> list) {
     final total = list.length;
 
-    final paidList = list.where((e) => e.value.status == 'paid').toList();
-    final unpaidList = list.where((e) => e.value.status != 'paid').toList();
+    final paidList = list.where((e) => e.value.isPaid).toList();
+    final unpaidList = list.where((e) => !e.value.isPaid).toList();
 
     final paidAmount = paidList.fold(0.0, (s, e) => s + e.value.amount);
     final unpaidAmount = unpaidList.fold(0.0, (s, e) => s + e.value.amount);
@@ -114,21 +155,34 @@ class DbService {
     };
   }
 
-  // Dual income analytics for combined reports
+  // Income analytics distinguish billed amounts from money actually collected.
   Map<String, dynamic> computeDualIncomeAnalytics(
       List<MapEntry<dynamic, Bill>> list) {
-    final varisankhya =
-        list.where((e) => e.value.incomeType == "Varisankhya").toList();
+    final varisankhya = list
+        .where((e) => e.value.incomeType == IncomeType.varisankhya)
+        .toList();
     final donation =
-        list.where((e) => e.value.incomeType == "Donation").toList();
+        list.where((e) => e.value.incomeType == IncomeType.donation).toList();
 
-    final varIncome = varisankhya.fold(0.0, (sum, e) => sum + e.value.amount);
-    final donIncome = donation.fold(0.0, (sum, e) => sum + e.value.amount);
+    final varBilled = varisankhya.fold(0.0, (sum, e) => sum + e.value.amount);
+    final donBilled = donation.fold(0.0, (sum, e) => sum + e.value.amount);
+    final varCollected = varisankhya
+        .where((e) => e.value.isPaid)
+        .fold(0.0, (sum, e) => sum + e.value.amount);
+    final donCollected = donation
+        .where((e) => e.value.isPaid)
+        .fold(0.0, (sum, e) => sum + e.value.amount);
+    final totalBilled = varBilled + donBilled;
+    final totalCollected = varCollected + donCollected;
 
     return {
-      'var': varIncome,
-      'don': donIncome,
-      'combined': varIncome + donIncome,
+      'var': varCollected,
+      'don': donCollected,
+      'combined': totalCollected,
+      'varBilled': varBilled,
+      'donBilled': donBilled,
+      'totalBilled': totalBilled,
+      'outstanding': totalBilled - totalCollected,
       'varCount': varisankhya.length,
       'donCount': donation.length,
       'totalCount': list.length,
@@ -138,16 +192,23 @@ class DbService {
   // Unchanged yearly analytics (PDF relies on structure)
   Map<String, dynamic> computeYearlyIncomeAnalytics(
       List<MapEntry<dynamic, Bill>> list) {
-    final varBills =
-        list.where((e) => e.value.incomeType == "Varisankhya").toList();
+    final varBills = list
+        .where((e) => e.value.incomeType == IncomeType.varisankhya)
+        .toList();
     final donBills =
-        list.where((e) => e.value.incomeType == "Donation").toList();
+        list.where((e) => e.value.incomeType == IncomeType.donation).toList();
 
-    final varIncome = varBills.fold(0.0, (s, e) => s + e.value.amount);
-    final donIncome = donBills.fold(0.0, (s, e) => s + e.value.amount);
+    final varBilled = varBills.fold(0.0, (s, e) => s + e.value.amount);
+    final donBilled = donBills.fold(0.0, (s, e) => s + e.value.amount);
+    final varIncome = varBills
+        .where((e) => e.value.isPaid)
+        .fold(0.0, (s, e) => s + e.value.amount);
+    final donIncome = donBills
+        .where((e) => e.value.isPaid)
+        .fold(0.0, (s, e) => s + e.value.amount);
 
-    final paidList = list.where((e) => e.value.status == "paid").toList();
-    final unpaidList = list.where((e) => e.value.status != "paid").toList();
+    final paidList = list.where((e) => e.value.isPaid).toList();
+    final unpaidList = list.where((e) => !e.value.isPaid).toList();
 
     final paidAmount = paidList.fold(0.0, (s, e) => s + e.value.amount);
     final unpaidAmount = unpaidList.fold(0.0, (s, e) => s + e.value.amount);
@@ -166,6 +227,9 @@ class DbService {
       "varIncome": varIncome,
       "donIncome": donIncome,
       "totalYearIncome": varIncome + donIncome,
+      "varBilled": varBilled,
+      "donBilled": donBilled,
+      "totalBilled": varBilled + donBilled,
     };
   }
 
